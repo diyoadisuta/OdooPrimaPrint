@@ -36,7 +36,7 @@ export function PwaManager() {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-900 px-4 py-3 text-white shadow-xl">
+    <div className="fixed bottom-20 right-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-white shadow-xl">
       <div className="text-xs">
         <p className="font-semibold">Install Aplikasi PrimaSpace</p>
         <p className="text-slate-300">Akses lebih cepat seperti aplikasi native</p>

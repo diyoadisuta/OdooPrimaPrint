@@ -1,4 +1,14 @@
+import { getSession, type UserSession } from '@/lib/session';
+
 // Server-side Odoo JSON-RPC client for CV Prima Print (Odoo 14)
+
+export class OdooUnauthorizedError extends Error {
+  status = 401;
+  constructor(message = 'Sesi Anda belum aktif atau sudah berakhir. Silakan login kembali.') {
+    super(message);
+    this.name = 'OdooUnauthorizedError';
+  }
+}
 
 export interface OdooMany2One {
   0: number;
@@ -25,15 +35,12 @@ interface JsonRpcResponse<T = unknown> {
 const getConfig = () => {
   const url = process.env.ODOO_URL;
   const db = process.env.ODOO_DB;
-  const user = process.env.ODOO_USER;
-  const apiKey = process.env.ODOO_API_KEY;
-  if (!url || !db || !user || !apiKey) {
-    throw new Error('Odoo environment variables (ODOO_URL, ODOO_DB, ODOO_USER, ODOO_API_KEY) are not configured.');
+  if (!url || !db) {
+    throw new Error('Odoo environment variables (ODOO_URL, ODOO_DB) are not configured.');
   }
-  return { url, db, user, apiKey };
+  return { url, db };
 };
 
-let cachedUid: number | null = null;
 let rpcCounter = 1;
 
 const RETRYABLE_STATUSES = new Set([502, 503, 504, 520, 521, 522, 523, 524, 530]);
@@ -100,15 +107,67 @@ export async function jsonRpc<T = unknown>(
   throw lastError || new Error('Gagal menghubungi server Odoo.');
 }
 
-export async function getOdooUid(): Promise<number> {
-  if (cachedUid !== null) return cachedUid;
-  const { db, user, apiKey } = getConfig();
-  const uid = await jsonRpc<number | false>('common', 'authenticate', [db, user, apiKey, {}]);
+export interface OdooUserRecord {
+  id: number;
+  name: string;
+  login: string;
+  email: string | false;
+  company_id: OdooMany2One | false;
+  partner_id: OdooMany2One | false;
+  employee_id: OdooMany2One | false;
+}
+
+export async function authenticateOdoo(
+  username: string,
+  passwordOrApiKey: string
+): Promise<Omit<UserSession, 'exp'>> {
+  const { db } = getConfig();
+  const uid = await jsonRpc<number | false>('common', 'authenticate', [
+    db,
+    username.trim(),
+    passwordOrApiKey,
+    {},
+  ]);
   if (!uid) {
-    throw new Error('Odoo authentication failed. Check ODOO_USER and ODOO_API_KEY.');
+    throw new OdooUnauthorizedError('Username/email atau password Odoo salah.');
   }
-  cachedUid = uid;
-  return uid;
+
+  const users = await jsonRpc<OdooUserRecord[]>('object', 'execute_kw', [
+    db,
+    uid,
+    passwordOrApiKey,
+    'res.users',
+    'search_read',
+    [[['id', '=', uid]]],
+    {
+      fields: ['id', 'name', 'login', 'email', 'company_id', 'partner_id', 'employee_id'],
+      limit: 1,
+    },
+  ]);
+
+  const user = users[0];
+  if (!user) {
+    throw new OdooUnauthorizedError('Data akun Odoo tidak ditemukan.');
+  }
+
+  return {
+    uid,
+    login: user.login || username.trim(),
+    password: passwordOrApiKey,
+    name: user.name || user.login || username.trim(),
+    email: user.email ? String(user.email) : null,
+    employeeId: m2oId(user.employee_id),
+    partnerId: m2oId(user.partner_id),
+    companyId: m2oId(user.company_id),
+  };
+}
+
+export async function getOdooUid(): Promise<number> {
+  const session = await getSession();
+  if (!session) {
+    throw new OdooUnauthorizedError();
+  }
+  return session.uid;
 }
 
 export async function executeKw<T = unknown>(
@@ -117,16 +176,24 @@ export async function executeKw<T = unknown>(
   args: unknown[] = [],
   kwargs: Record<string, unknown> = {}
 ): Promise<T> {
-  const { db, apiKey } = getConfig();
-  const uid = await getOdooUid();
+  const { db } = getConfig();
+  const session = await getSession();
+  if (!session) {
+    throw new OdooUnauthorizedError();
+  }
   try {
-    return await jsonRpc<T>('object', 'execute_kw', [db, uid, apiKey, model, method, args, kwargs]);
+    return await jsonRpc<T>('object', 'execute_kw', [
+      db,
+      session.uid,
+      session.password,
+      model,
+      method,
+      args,
+      kwargs,
+    ]);
   } catch (err) {
-    // Retry once if cached session/uid became invalid
     if (err instanceof Error && err.message.toLowerCase().includes('access denied')) {
-      cachedUid = null;
-      const freshUid = await getOdooUid();
-      return await jsonRpc<T>('object', 'execute_kw', [db, freshUid, apiKey, model, method, args, kwargs]);
+      throw new OdooUnauthorizedError('Kredensial Odoo Anda tidak valid atau telah berubah. Silakan login ulang.');
     }
     throw err;
   }

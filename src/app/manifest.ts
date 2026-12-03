@@ -1,0 +1,29 @@
+import type { MetadataRoute } from 'next';
+
+export default function manifest(): MetadataRoute.Manifest {
+  return {
+    name: 'PrimaSpace — Portal Odoo CV Prima Print',
+    short_name: 'PrimaSpace',
+    description:
+      'Portal terpadu karyawan, operasional produksi, analitik KPI & Prima Health terhubung real-time ke Odoo CV Prima Print.',
+    start_url: '/',
+    display: 'standalone',
+    background_color: '#f8fafc',
+    theme_color: '#0f172a',
+    orientation: 'any',
+    icons: [
+      {
+        src: '/icons/icon-192.png',
+        sizes: '192x192',
+        type: 'image/png',
+        purpose: 'any',
+      },
+      {
+        src: '/icons/icon-512.png',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
+    ],
+  };
+}

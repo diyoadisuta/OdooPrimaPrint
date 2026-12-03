@@ -168,7 +168,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 Portal Terpadu CV Prima Print
               </h1>
               <p className="hidden text-xs text-slate-500 sm:block">
-                Sinkronisasi real-time dengan Odoo ERP (`live8.primaprint.co.id`)
+                Sinkronisasi real-time dengan Odoo ERP
               </p>
             </div>
           </div>

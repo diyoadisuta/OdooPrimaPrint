@@ -68,7 +68,7 @@ export async function jsonRpc<T = unknown>(
         }
         if (res.status === 530 || res.status === 503) {
           throw new Error(
-            `Server Odoo (live8.primaprint.co.id) sedang tidak dapat dijangkau sementara (HTTP ${res.status}). Silakan klik Coba Lagi beberapa saat lagi.`
+            `Server Odoo sedang tidak dapat dijangkau sementara (HTTP ${res.status}). Silakan klik Coba Lagi beberapa saat lagi.`
           );
         }
         throw new Error(`Odoo HTTP ${res.status}: ${res.statusText}`);
